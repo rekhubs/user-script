@@ -25,95 +25,296 @@
 (function () {
     'use strict';
 
-
+    // bezier cubic or quartic works pretty well
     // ========= button
 
 
-    // 1. Cubic Bézier scroll function with aggressive initial drop and long tail
-function cubicTailScroll() {
-  const targetPosition = document.documentElement.scrollHeight - window.innerHeight;
 
-  // Speed parameters
-  const initialSpeed = 4000; // Starts at 4000px/s
-  const finalSpeed = 0;
+    // ==========================================
+    // 1. ENGINE STATES & PARAMETERS
+    // ==========================================
+    let isScrollEngineActivated = false; // Security gate: True only between triple-click and decay-end
 
-  const duration = 3000;     // Extended to 3 seconds to let the long tail breathe
-  let startTime = null;
+    // Triple-Click State Trackers
+    let colorSquare = null;
+    let clickCount = 0;
+    let clickTimeout = null;
+    let isBlueNext = true;
 
-  function animationLoop(currentTime) {
-    if (!startTime) startTime = currentTime;
-    const timeElapsed = currentTime - startTime;
+    // Scroll Kinetics Trackers
+    let lastCursorX = null;
+    let currentVelocity = 0;
+    let isLoopActive = false;
+    let motionTimeout = null;
 
-    // Linear time normalized between 0 and 1
-    const linearProgress = Math.min(timeElapsed / duration, 1);
+    let movementBuffer = [];
+    let activeLockedDirection = null;
 
-    /*
-      Cubic Bézier Braking Formula: (1 - t)^3
-      By cubing the inverse progress, the velocity plummets instantly.
-      For example, at just 20% of the timeline, speed drops by nearly 50%!
-    */
-    const bezierMultiplier = Math.pow(1 - linearProgress, 3);
+    // Bézier Timeline Management Variables
+    let isDecelerating = false;
+    let decayStartTime = null;
+    let decayStartVelocity = 0;
 
-    // Calculate precise frame velocity
-    const currentSpeedPerSec = finalSpeed + (initialSpeed - finalSpeed) * bezierMultiplier;
-    const pixelsPerFrame = currentSpeedPerSec / 60;
+    const maxSpeed = 900;           // Peak target velocity: 900px/s
+    const decayDuration = 2300;     // The Quartic decay timeline lasts exactly 2.3 seconds
 
-    // Commit the scroll step
-    const currentScroll = window.scrollY;
-    const nextScroll = Math.min(currentScroll + pixelsPerFrame, targetPosition);
-    window.scrollTo(0, nextScroll);
-
-    // Continue running until time runs out or we ground out at the bottom
-    if (linearProgress < 1 && nextScroll < targetPosition) {
-      requestAnimationFrame(animationLoop);
+    // Clean, precise millisecond clock string [HH:MM:SS.mmm]
+    function getPrecisionTime() {
+        const now = new Date();
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+        const ms = String(now.getMilliseconds()).padStart(3, '0');
+        return `${hours}:${minutes}:${seconds}.${ms}`;
     }
-  }
 
-  requestAnimationFrame(animationLoop);
-}
+    // ==========================================
+    // 2. TRIPLE-CLICK INITIALIZER & TOGGLE
+    // ==========================================
+    function handleGlobalTripleClick(event) {
+        if (event.button !== 0) return; // Only listen to left clicks
 
-// 2. Smart scroll decision-maker
-function handleSmartScroll() {
-  const totalHeight = document.documentElement.scrollHeight;
-  const viewportHeight = window.innerHeight;
-  const currentScroll = window.scrollY;
+        clickCount++;
+        clearTimeout(clickTimeout);
+        clickTimeout = setTimeout(() => { clickCount = 0; }, 400);
 
-  const isAtBottom = currentScroll + viewportHeight >= totalHeight - 2;
+        if (clickCount === 3) {
+            clickCount = 0;
 
-  if (isAtBottom) {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  } else {
-    cubicTailScroll();
-  }
-}
+            // Awaken the scrolling module for this session
+            if (!isScrollEngineActivated) {
+                isScrollEngineActivated = true;
+                console.log(`%c🔓 [${getPrecisionTime()}] SECURITY UNLOCKED: Scroll detection active. Wave your mouse left/right.`, "color: #28a745; font-weight: bold;");
+            }
 
-// 3. Create the button element dynamically
-const button = document.createElement('button');
-button.innerText = 'Long Tail Scroll';
+            // Generate or fetch the square element
+            if (!colorSquare) {
+                colorSquare = document.createElement('div');
+                Object.assign(colorSquare.style, {
+                    position: 'fixed',
+                    bottom: '15px',
+                    right: '15px',
+                    width: '80px',
+                    height: '80px',
+                    borderRadius: '8px',
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+                    zIndex: '999999',
+                    transition: 'background-color 0.25s ease, transform 0.1s ease, opacity 0.3s ease'
+                });
+                document.body.appendChild(colorSquare);
+            }
 
-// 4. Apply layout styling
-Object.assign(button.style, {
-  position: 'fixed',
-  top: '15px',
-  right: '15px',
-  padding: '10px 20px',
-  backgroundColor: '#6f42c1', // Purple theme for custom curve profiling
-  color: 'white',
-  border: 'none',
-  borderRadius: '4px',
-  cursor: 'pointer',
-  zIndex: '999999',
-  opacity: '0.6',
-  transition: 'opacity 0.2s ease'
-});
+            // Restore full solid opacity on wake/toggle events
+            colorSquare.style.opacity = '1';
 
-// 5. Inject the button into the webpage document
-document.body.appendChild(button);
+            // Flip color assignments
+            if (isBlueNext) {
+                colorSquare.style.backgroundColor = '#007bff'; // Electric Blue
+                console.log(`%c🔵 [${getPrecisionTime()}] Square Update: Toggled to BLUE (100% Opacity)`, "color: #007bff; font-weight: bold;");
+            } else {
+                colorSquare.style.backgroundColor = '#28a745'; // Emerald Green
+                console.log(`%c🟢 [${getPrecisionTime()}] Square Update: Toggled to GREEN (100% Opacity)`, "color: #28a745; font-weight: bold;");
+            }
 
-// 6. Assign event listeners
-button.addEventListener('mouseenter', () => button.style.opacity = '1');
-button.addEventListener('mouseleave', () => button.style.opacity = '0.6');
-button.addEventListener('click', handleSmartScroll);
+            // Pop bounce animation feedback
+            colorSquare.style.transform = 'scale(1.1)';
+            setTimeout(() => colorSquare.style.transform = 'scale(1)', 100);
+
+            isBlueNext = !isBlueNext;
+        }
+    }
+
+    window.addEventListener('mousedown', handleGlobalTripleClick);
+
+    // ==========================================
+    // 3. CORE MOTION & BÉZIER SCROLL PROCESSOR
+    // ==========================================
+    function masterScrollLoop(currentTime) {
+        const targetBottom = document.documentElement.scrollHeight - window.innerHeight;
+        const currentScroll = window.scrollY;
+
+        if (isDecelerating) {
+            if (!decayStartTime) decayStartTime = currentTime;
+            const timeElapsed = currentTime - decayStartTime;
+            const linearProgress = Math.min(timeElapsed / decayDuration, 1);
+
+            // Quartic deceleration calculation loop
+            const bezierMultiplier = Math.pow(1 - linearProgress, 4);
+            currentVelocity = decayStartVelocity * bezierMultiplier;
+
+            // TARGET REACHED: Velocity decays out to absolute zero timeline limits
+            if (linearProgress >= 1) {
+                console.log(`%c🏁 [${getPrecisionTime()}] Bézier Timeline: Finished. Engine Idle.`, "color: #28a745; font-weight: bold;");
+
+                // Drop square visibility metrics down to 70% transparency (30% opacity)
+                if (colorSquare) {
+                    colorSquare.style.opacity = '0.3';
+                }
+
+                // LOCK DOWN SYSTEM: Turn off scroll module completely until the next triple click
+                isScrollEngineActivated = false;
+                console.log(`%c🔒 [${getPrecisionTime()}] SECURITY LOCKED: Speed hit 0. Square dimmed. Mouse tracking exited until next triple click.`, "color: #dc3545; font-weight: bold;");
+
+                resetDetectionSession();
+                return;
+            }
+        }
+
+        const pixelsPerFrame = currentVelocity / 60;
+        const nextScroll = Math.max(0, Math.min(currentScroll + pixelsPerFrame, targetBottom));
+        window.scrollTo(0, nextScroll);
+
+        // Stop script loop instantly if hitting page boundary floors
+        if ((currentVelocity > 0 && nextScroll >= targetBottom) || (currentVelocity < 0 && nextScroll <= 0)) {
+            if (currentVelocity > 0 && nextScroll >= targetBottom) {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+                console.log(`%c🔼 [${getPrecisionTime()}] Boundary: Teleported to Top`, "color: #6f42c1; font-weight: bold;");
+            } else {
+                console.log(`%c🛑 [${getPrecisionTime()}] Boundary: Touched Top Edge`, "color: #dc3545; font-weight: bold;");
+            }
+
+            // Force lockdown on boundary hits
+            if (colorSquare) colorSquare.style.opacity = '0.3';
+            isScrollEngineActivated = false;
+            console.log(`%c🔒 [${getPrecisionTime()}] SECURITY LOCKED: Boundary hit. Square dimmed. Engine locked.`, "color: #dc3545; font-weight: bold;");
+
+            resetDetectionSession();
+            return;
+        }
+
+        requestAnimationFrame(masterScrollLoop);
+    }
+
+    function resetDetectionSession() {
+        currentVelocity = 0;
+        isLoopActive = false;
+        activeLockedDirection = null;
+        movementBuffer = [];
+        isDecelerating = false;
+        decayStartTime = null;
+        decayStartVelocity = 0;
+        lastCursorX = null; // FIX: Force tracking coordinate history to clear out on session conclusion
+        console.log(`%c🔄 [${getPrecisionTime()}] Session Reset: System Idle`, "color: #6c757d; font-weight: bold;");
+    }
+
+    function triggerDirectionalBurst(direction) {
+        if (isDecelerating) {
+            isDecelerating = false;
+            decayStartTime = null;
+            if (colorSquare) colorSquare.style.opacity = '1';
+            console.log(`%c⚡ [${getPrecisionTime()}] Movement Resumed: Restoring cruise speed`, "color: #00b0ff; font-weight: bold;");
+        }
+
+        if (direction === 'DOWN') {
+            currentVelocity = maxSpeed;
+        } else if (direction === 'UP') {
+            currentVelocity = -maxSpeed;
+        }
+
+        if (!isLoopActive) {
+            isLoopActive = true;
+            requestAnimationFrame(masterScrollLoop);
+        }
+    }
+
+    function handleMouseMovement(event) {
+        // SECURITY GATE: Absolute block if system isn't currently activated by a triple click
+        if (!isScrollEngineActivated) return;
+
+        // Set initial anchor position for this brand new session tracking window
+        if (lastCursorX === null) {
+            lastCursorX = event.clientX;
+            return;
+        }
+
+        clearTimeout(motionTimeout);
+
+        motionTimeout = setTimeout(() => {
+            if (activeLockedDirection !== null && !isDecelerating) {
+                isDecelerating = true;
+                decayStartTime = null;
+                decayStartVelocity = currentVelocity;
+                console.log(`%c⏸️ [${getPrecisionTime()}] Cursor Stopped: Initialising ${decayDuration}ms Quartic Bézier Decay Timeline...`, "color: #fd7e14; font-weight: bold;");
+            }
+        }, 150);
+
+        const currentCursorX = event.clientX;
+        const currentVector = currentCursorX > lastCursorX ? 'R' : 'L';
+        lastCursorX = currentCursorX;
+
+        if (activeLockedDirection !== null) {
+            triggerDirectionalBurst(activeLockedDirection);
+            return;
+        }
+
+        movementBuffer.push(currentVector);
+        if (movementBuffer.length > 10) {
+            movementBuffer.shift();
+        }
+
+        const rightCount = movementBuffer.filter(v => v === 'R').length;
+        const leftCount = movementBuffer.filter(v => v === 'L').length;
+
+        console.log(
+            `%c📊 [${getPrecisionTime()}] Raw Detection Event | Buffer: [${movementBuffer.join(', ')}] | Right: ${rightCount}/10, Left: ${leftCount}/10`,
+            "color: #bc5090;"
+        );
+
+        if (rightCount >= 7) {
+            activeLockedDirection = 'DOWN';
+            if (colorSquare) colorSquare.style.opacity = '1';
+            console.log(`%c🔒 [${getPrecisionTime()}] Threshold Met! Locking Direction: DOWN (Constant Cruise)`, "color: #28a745; font-weight: bold;");
+            triggerDirectionalBurst('DOWN');
+        } else if (leftCount >= 7) {
+            activeLockedDirection = 'UP';
+            if (colorSquare) colorSquare.style.opacity = '1';
+            console.log(`%c🔒 [${getPrecisionTime()}] Threshold Met! Locking Direction: UP (Constant Cruise)`, "color: #28a745; font-weight: bold;");
+            triggerDirectionalBurst('UP');
+        }
+    }
+
+    // ==========================================
+    // 4. CONTROL BUTTON INIT
+    // ==========================================
+    const button = document.createElement('button');
+    button.innerText = 'Bézier Hybrid 900';
+    Object.assign(button.style, {
+        position: 'fixed',
+        top: '15px',
+        right: '15px',
+        padding: '10px 20px',
+        backgroundColor: '#6c757d',
+        color: 'white',
+        fontWeight: 'bold',
+        border: 'none',
+        borderRadius: '4px',
+        cursor: 'pointer',
+        zIndex: '999999',
+        opacity: '0.6',
+        transition: 'opacity 0.2s ease'
+    });
+    document.body.appendChild(button);
+
+    button.addEventListener('mouseenter', () => button.style.opacity = '1');
+    button.addEventListener('mouseleave', () => button.style.opacity = '0.6');
+    button.addEventListener('click', () => {
+        if (!isScrollEngineActivated) {
+            console.log(`%c⚠️ [${getPrecisionTime()}] Override Blocked: You must triple left-click anywhere first to unlock the engine.`, "color: #dc3545; font-weight: bold;");
+            return;
+        }
+        console.log(`%c🖱️ [${getPrecisionTime()}] Manual Override: Forcing Cruise DOWN`, "color: #28a745; font-weight: bold;");
+        activeLockedDirection = 'DOWN';
+        if (colorSquare) colorSquare.style.opacity = '1'; triggerDirectionalBurst('DOWN');
+    });
+    window.addEventListener('mousemove', handleMouseMovement);
+
+
+
+
+
+
+
+
 
 
 
