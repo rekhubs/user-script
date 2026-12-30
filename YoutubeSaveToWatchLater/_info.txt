@@ -1,0 +1,39 @@
+
+i want to write another tamper/grease monkey script -
+for youtube, to quickly save a video to my "watch later" playlist.
+
+currently on the front page, if you hover on a video, it shows to icons/buttons: mute toggle and cc toggle.
+but if you start playing a video to a queue, then back to the front page, then hover on another video, 
+it actually show "save to watch later" and "add to queue", 2 diff buttons.
+see both screenshots for example.
+
+i want to add a button to video on front page on hover - save to watch later.
+
+
+======= edits/updates
+
+very well, now it works!
+
+1. i want to add some msg/toaster style on page bottom middle - you should check the google resp content - saved? failed? other? and a default msg. 
+2. button icon: if the video is succ saved to watch later, it should change - to like there's a tick or some element, simple and easy to tell it's added to list.
+
+
+--------- u 
+1. implemented bottom-center toast notifications for saved, failed, other, and default response cases.
+2. implemented a blue checkmark icon after a successful save.
+
+
+------- u 
+1. optimized card updates for reused YouTube cards and reset stale saved/error state when the video changes.
+2. unknown or partial API statuses now fail instead of showing a false success.
+3. MutationObserver updates now process only changed nodes within a queued animation frame instead of scanning the full page for every mutation.
+4. custom buttons are positioned relative to the thumbnail wrapper.
+
+toast updated to option A: translucent charcoal background (92% opacity), white text,
+thin white border, and subtle backdrop blur; success and error toast backgrounds are neutral.
+
+-------
+now gen a md doc in current dir: the solution, techs used, considerations.
+
+-------
+update styles: i want a tweak on the toaster color, instead of blue, i want a semi transparent grey bg color and texts white; or the opposite; anyway not colorful colors - give me a few options, render them.
