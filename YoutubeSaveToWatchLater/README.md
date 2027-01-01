@@ -33,6 +33,7 @@ The script does not store credentials. Authentication is derived from the active
 - A successful save changes the button icon to a checkmark and applies a blue state.
 - An error applies a red state and includes YouTube's returned message where possible.
 - Clicking a button already marked saved shows an "already in Watch Later" message.
+- While a save is in progress, a compact neutral progress bar appears at the top-left above the thumbnail.
 
 ### Login detection
 

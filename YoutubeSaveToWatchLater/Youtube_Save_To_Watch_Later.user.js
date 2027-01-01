@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Save to Watch Later
 // @namespace    rekhubs.user-script
-// @version      0.7.0
+// @version      0.8.1
 // @description  Add a hover button to YouTube video cards to save the video to Watch Later
 // @match        https://www.youtube.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
@@ -64,6 +64,39 @@
     .${BUTTON_CLASS}[data-state="error"] {
       background: #cc0000;
       opacity: 1;
+    }
+    .${BUTTON_CLASS}[data-state="busy"] {
+      opacity: 1;
+    }
+    .${BUTTON_CLASS}[data-state="busy"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1001;
+  left: 0;
+  top: -18px;
+  width: 96px;
+  height: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(25, 25, 25, 0.82) 0 18%,
+    rgba(255, 255, 255, 0.84) 18% 58%,
+    rgba(25, 25, 25, 0.82) 58% 100%
+  );
+  background-size: 96px 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+  animation: rk-watch-later-progress 1.1s ease-in-out infinite alternate;
+}
+
+    @keyframes rk-watch-later-progress {
+      from { background-position: -48px 0; }
+      to { background-position: 48px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .${BUTTON_CLASS}[data-state="busy"]::before {
+        animation: none;
+      }
     }
     .${BUTTON_CLASS} svg {
       width: 20px;
@@ -202,11 +235,13 @@
         return;
       }
       button.dataset.state = 'busy';
+      button.setAttribute('aria-busy', 'true');
 
       const videoId = button.dataset.videoId || getVideoId(card);
       if (!videoId) {
         console.warn(LOG_PREFIX, 'button click ignored: no video ID');
         button.dataset.state = 'error';
+        button.removeAttribute('aria-busy');
         showToast('Could not identify this video.', 'error');
         setTimeout(() => delete button.dataset.state, 1800);
         return;
@@ -218,6 +253,7 @@
         if (button.dataset.videoId !== videoId) return;
         console.info(LOG_PREFIX, 'Watch Later save completed', { videoId });
         button.dataset.state = 'saved';
+        button.removeAttribute('aria-busy');
         button.title = 'Saved to Watch Later';
         setButtonIcon(button, 'check');
         showToast(outcome.message, 'success');
@@ -229,6 +265,7 @@
           error
         });
         button.dataset.state = 'error';
+        button.removeAttribute('aria-busy');
         button.title = 'Could not save to Watch Later';
         showToast(error?.message || 'Could not save to Watch Later.', 'error');
         setTimeout(() => delete button.dataset.state, 1800);
@@ -435,6 +472,7 @@
         existingButton.dataset.videoId = videoId;
         existingButton.dataset.currentVideoId = videoId;
         delete existingButton.dataset.state;
+        existingButton.removeAttribute('aria-busy');
         setButtonIcon(existingButton, 'add');
         existingButton.title = 'Save to Watch Later';
         existingButton.setAttribute('aria-label', 'Save to Watch Later');

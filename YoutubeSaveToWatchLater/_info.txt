@@ -32,8 +32,18 @@ very well, now it works!
 toast updated to option A: translucent charcoal background (92% opacity), white text,
 thin white border, and subtle backdrop blur; success and error toast backgrounds are neutral.
 
+progress indicator updated to option C: a compact neutral animated bar at the top-left,
+slightly above the video card, shown only while the Watch Later request is in progress.
+
+progress bar increased to 8px height with a near-black track, near-white moving segment,
+white border, and black shadow for high contrast in both YouTube light and dark modes.
+
 -------
 now gen a md doc in current dir: the solution, techs used, considerations.
 
 -------
 update styles: i want a tweak on the toaster color, instead of blue, i want a semi transparent grey bg color and texts white; or the opposite; anyway not colorful colors - give me a few options, render them.
+
+-------
+i also want a progress indicator, top left slightly above the video card. 
+give me a few options and render.
